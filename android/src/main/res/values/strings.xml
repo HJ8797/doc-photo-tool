@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">文档照片扫描处理工具</string>
+    <string name="app_sub">缩小体积 · 纠偏 · 提亮 · 批量</string>
+    <string name="btn_album">相册</string>
+    <string name="btn_capture">拍照</string>
+    <string name="card_photos">照片</string>
+    <string name="strip_empty">尚未添加照片，点右上角「拍照」或「相册」</string>
+    <string name="pane_title">处理后（实时预览）</string>
+    <string name="seg_before">原图</string>
+    <string name="seg_after">处理后</string>
+    <string name="preview_hint">拍照或从相册选择照片\n这里实时显示原图与处理后对比</string>
+    <string name="tag_placeholder">—</string>
+    <string name="preview_info">等待添加照片</string>
+    <string name="save_tag_placeholder">体积减少 —</string>
+    <string name="card_rectify">纠偏</string>
+    <string name="cb_persp">自动透视矫正（梯形拉直）</string>
+    <string name="cb_rotate">自动检测倾斜并旋正</string>
+    <string name="lbl_angle">手动角度</string>
+    <string name="card_exposure">曝光与画质</string>
+    <string name="cb_expo">自动提亮 + 白平衡（推荐）</string>
+    <string name="lbl_brightness">亮度</string>
+    <string name="lbl_contrast">对比度</string>
+    <string name="lbl_sharpen">锐化</string>
+    <string name="lbl_color_mode">颜色模式</string>
+    <string name="mode_color">彩色</string>
+    <string name="mode_gray">灰度</string>
+    <string name="mode_bw">黑白二值</string>
+    <string name="card_output">输出</string>
+    <string name="lbl_format">输出格式</string>
+    <string name="fmt_jpg">JPG</string>
+    <string name="fmt_png">PNG</string>
+    <string name="fmt_pdf">PDF</string>
+    <string name="lbl_target">目标体积</string>
+    <string name="lbl_ssim">质量下限</string>
+    <string name="fit_hint">保质缩小：优先保留原分辨率，只在编码无法达标时才降长边；\n4:4:4 编码，SSIM 低于下限一律不输出</string>
+    <string name="pdf_hint">PDF：整批按列表顺序合并为一个多页 PDF（A4 纵向居中）；\nJPG / PNG 逐张保存到系统相册；PNG 为无损原图档</string>
+    <string name="footer_ready">已处理 0 张</string>
+    <string name="btn_export">导出 (0)</string>
+</resources>
