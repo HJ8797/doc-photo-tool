@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""文档照片处理工具 — Windows 桌面界面。
+"""文档照片扫描处理工具 — Windows 桌面界面。
 
 用法: python app.py
 拖拽照片进窗口，调参数实时预览，批量导出到新文件夹。
@@ -27,7 +27,7 @@ from tkinter import ttk, filedialog, messagebox
 
 import imageproc as ip
 
-APP_TITLE = "文档照片处理工具  ·  缩小体积 / 纠偏 / 提亮 / 批量"
+APP_TITLE = "文档照片扫描处理工具  ·  缩小体积 / 纠偏 / 提亮 / 批量"
 DEFAULT_OPTS = dict(
     perspective=True, auto_rotate=True, manual_angle=0.0,
     auto_exposure=True, brightness=0, contrast=0, sharpen=0.6,
