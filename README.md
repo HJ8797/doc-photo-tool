@@ -15,7 +15,7 @@
 
 ## 直接使用（无需 Python）
 
-下载 `文档照片处理工具.exe`（单文件，约 80MB），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
+到 [Releases 页面](https://github.com/HJ8797/doc-photo-tool/releases/latest) 下载 `DocPhotoTool.exe`（单文件，约 80MB），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
 
 ## 从源码运行
 
