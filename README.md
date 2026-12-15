@@ -1,4 +1,4 @@
-# 文档照片处理工具
+# 文档照片扫描处理工具
 
 把手机/相机拍的文档照片，一键处理成「体积小、文字清晰、摆正、曝光均匀」的版本，方便存档、打印、发送。全程本地离线处理，照片不上传。
 
@@ -15,7 +15,7 @@
 
 ## 直接使用（无需 Python）
 
-到 [Releases 页面](https://github.com/HJ8797/doc-photo-tool/releases/latest) 下载 `DocPhotoTool.exe`（单文件，约 80MB），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
+到 [Releases 页面](https://github.com/HJ8797/doc-photo-tool/releases/latest) 下载 `DocPhotoScanTool.exe`（单文件，约 80MB），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
 
 ## 从源码运行
 
@@ -33,7 +33,7 @@ pip install pyinstaller
 python -m PyInstaller build_exe.spec --clean --noconfirm
 ```
 
-产物在 `dist/文档照片处理工具.exe`。`build_exe.spec` 已配置好 tkinterdnd2 的 tkdnd 平台文件，保证打包后拖放功能可用。
+产物在 `dist/文档照片扫描处理工具.exe`。`build_exe.spec` 已配置好 tkinterdnd2 的 tkdnd 平台文件，保证打包后拖放功能可用。
 
 ## 项目结构
 
@@ -45,7 +45,7 @@ python -m PyInstaller build_exe.spec --clean --noconfirm
 | `启动软件.bat` | Windows 源码启动脚本 |
 | `create_shortcut.py` | 生成桌面启动快捷方式（可选） |
 | `使用说明.txt` | 完整用户手册 |
-| `文档照片处理工具.exe` | 打包好的单文件成品 |
+| `文档照片扫描处理工具.exe` | 打包好的单文件成品 |
 
 ## 备注
 
