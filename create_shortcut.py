@@ -15,7 +15,7 @@ app = r'F:\WorkBuddy\DocPhotoTool\app.py'
 work = r'F:\WorkBuddy\DocPhotoTool'
 
 targets = [
-    r'C:\Users\hj\Desktop\文档照片处理工具.lnk',
+    r'C:\Users\hj\Desktop\文档照片扫描处理工具.lnk',
     r'F:\WorkBuddy\DocPhotoTool\双击这里启动.lnk',
 ]
 for lnk in targets:
@@ -24,7 +24,7 @@ for lnk in targets:
     sc.Arguments = '"' + app + '"'
     sc.WorkingDirectory = work
     sc.IconLocation = r'F:\Python313\python.exe,0'
-    sc.Description = '文档照片处理工具 - 纠偏/提亮/压缩/批量'
+    sc.Description = '文档照片扫描处理工具 - 纠偏/提亮/压缩/批量'
     sc.Save()
     print('已创建:', lnk)
     print('  目标:', py, '参数:', sc.Arguments)
