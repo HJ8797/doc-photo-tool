@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller 打包配置：把文档照片处理工具打成单个 exe。
+"""PyInstaller 打包配置：把文档照片扫描处理工具打成单个 exe。
 
 用法: python -m PyInstaller build_exe.spec --clean --noconfirm
 """
@@ -39,7 +39,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='文档照片处理工具',
+    name='文档照片扫描处理工具',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
