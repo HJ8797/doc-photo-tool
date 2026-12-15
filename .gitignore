@@ -1,0 +1,23 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# PyInstaller 构建产物（exe 是否提交由用户自行决定）
+build/
+*.spec.bak
+*.log
+
+# 测试结果 / 临时导出
+自测导出_*/
+文档照片_处理结果/
+selftest_export.py
+selftest.spec
+selftest_build.log
+
+# 快捷方式（含本机绝对路径，不适合入库）
+*.lnk
+
+# 系统文件
+.DS_Store
+Thumbs.db
