@@ -2,7 +2,7 @@ package com.hj.docscan.core;
 
 /**
  * 「保质缩小」求解器：以目标体积为上限、SSIM 为不可突破的质量底线，
- * 在 (输出长边, 4:4:4 JPEG 质量) 二维上搜索满足双约束且画质最好的组合。
+ * 在 (输出长边, 4:2:0 JPEG 质量) 二维上搜索满足双约束且画质最好的组合。
  *
  * <p>优先保持原分辨率（只调编码质量），只有原分辨率下连最低可接受质量都无法
  * 达标时才逐级降低长边——即"先去编码冗余，万不得已才动像素"。
@@ -19,7 +19,7 @@ public final class QualityFit {
     public static final class Result {
         public Img pixels;          // 实际输出像素（该档的理想图，未压缩）
         public byte[] data;         // 最终写盘字节
-        public int quality;         // 4:4:4 JPEG 质量
+        public int quality;         // 4:2:0 JPEG 质量
         public int longSide;        // 实际输出长边
         public double ssim;         // 相对理想像素的结构相似度
         public double psnr;

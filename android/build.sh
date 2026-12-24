@@ -33,7 +33,7 @@ echo "[2/7] 链接资源与清单 aapt2 link"
   --auto-add-overlay \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 1 --version-name 1.0.0
+  --version-code 3 --version-name 1.2.0
 
 echo "[3/7] 编译 Java javac"
 { find "$PROJ/src/main/java" "$GEN" -name "*.java"; } | sed 's|^/f/|F:/|' > "$OUT/sources.txt"

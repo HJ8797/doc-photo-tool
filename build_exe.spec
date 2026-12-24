@@ -7,19 +7,29 @@ HEIC 编码器、OpenSSL 等，功能不受影响）。
 """
 import os
 import sys
+import importlib.util
 
 APP = 'F:\\WorkBuddy\\DocPhotoTool'
 if APP not in sys.path:
     sys.path.insert(0, APP)
 from bundle_trim import trim
 
+# MozJPEG 无损优化扩展（cffi 编译的 .pyd 需显式带入打包产物）
+_mlo_spec = importlib.util.find_spec('mozjpeg_lossless_optimization')
+MOZJPEG_BIN = []
+if _mlo_spec and _mlo_spec.submodule_search_locations:
+    _pyd = os.path.join(next(iter(_mlo_spec.submodule_search_locations)), '_mozjpeg_opti.pyd')
+    if os.path.exists(_pyd):
+        MOZJPEG_BIN = [(_pyd, 'mozjpeg_lossless_optimization')]
+
 a = Analysis(
     [os.path.join(APP, 'app.py')],
     pathex=[APP],
-    binaries=[],
+    binaries=MOZJPEG_BIN,
     datas=[],
     hiddenimports=[
         'imageproc', 'pdfout', 'pillow_heif',
+        'mozjpeg_lossless_optimization', 'cffi', 'pycparser',
     ],
     hookspath=[],
     hooksconfig={},

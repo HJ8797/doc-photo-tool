@@ -27,11 +27,25 @@ def page_pixels(dpi=150, margin_mm=10):
     return w, h, pad
 
 
-def render_page(img, quality=82, dpi=150, margin_mm=10):
+def _encode_jpeg(page, quality):
+    """优化 JPEG 编码：4:2:0 + optimize + progressive + MozJPEG 无损优化。"""
+    buf = io.BytesIO()
+    page.save(buf, format='JPEG', quality=int(quality), subsampling=2,
+              optimize=True, progressive=True)
+    data = buf.getvalue()
+    try:
+        import mozjpeg_lossless_optimization as _mlo
+        data = _mlo.optimize(data)
+    except Exception:
+        pass
+    return data
+
+
+def render_page(img, quality=75, dpi=150, margin_mm=10):
     """把一张 BGR / 灰度 ndarray 渲染成 A4 白底页面，返回 JPEG 字节。
 
     图片按比例居中缩放（只缩小、不放大，避免无谓的模糊与体积膨胀），
-    四周留 margin_mm 白边。JPEG 用 subsampling=0 保文字边缘清晰。
+    四周留 margin_mm 白边。JPEG 编码与 imageproc.save_image 同步优化。
     """
     import numpy as np
     arr = np.asarray(img)
@@ -48,9 +62,7 @@ def render_page(img, quality=82, dpi=150, margin_mm=10):
     page = Image.new('RGB', (w, h), (255, 255, 255))
     page.paste(pil, (pad + (avail_w - pil.width) // 2,
                      pad + (avail_h - pil.height) // 2))
-    buf = io.BytesIO()
-    page.save(buf, format='JPEG', quality=int(quality), subsampling=0)
-    return buf.getvalue()
+    return _encode_jpeg(page, quality)
 
 
 class PdfWriter:
@@ -163,7 +175,7 @@ class PdfWriter:
             self._discard()
 
 
-def save_pdf(images, path, quality=82, dpi=150, margin_mm=10):
+def save_pdf(images, path, quality=75, dpi=150, margin_mm=10):
     """便捷接口：把一组 BGR 图像按迭代顺序写成一个多页 PDF。
 
     返回 (页数, 文件字节数)。images 可为列表或生成器（支持大批量流式处理）。

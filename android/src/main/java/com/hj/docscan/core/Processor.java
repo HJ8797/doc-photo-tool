@@ -18,6 +18,53 @@ public final class Processor {
         public int colorMode = 0;
         /** 长边上限；0=不缩放。正常由 QualityFit 管理，此处仅作兜底 */
         public int longSide = 0;
+        /** 手动裁切四角（相对坐标 8 个 double，左上/右上/右下/左下）；null=自动检测 */
+        public double[] quadNorm = null;
+
+        public Options copy() {
+            Options c = new Options();
+            c.perspective = perspective;
+            c.autoRotate = autoRotate;
+            c.autoExposure = autoExposure;
+            c.gentle = gentle;
+            c.manualAngle = manualAngle;
+            c.brightness = brightness;
+            c.contrast = contrast;
+            c.sharpen = sharpen;
+            c.colorMode = colorMode;
+            c.longSide = longSide;
+            c.quadNorm = quadNorm;
+            return c;
+        }
+    }
+
+    /** 默认裁切四角（相对坐标，自动检测失败或置信度不足时退回整图）。 */
+    public static double[] defaultQuadNorm(Img im) {
+        DocQuad.P[] q = DocQuad.find(im);
+        if (plausible(q, im.w, im.h)) {
+            double[] out = new double[8];
+            for (int i = 0; i < 4; i++) {
+                out[2 * i] = clamp01(q[i].x / im.w);
+                out[2 * i + 1] = clamp01(q[i].y / im.h);
+            }
+            return out;
+        }
+        return new double[]{0, 0, 1, 0, 1, 1, 0, 1};
+    }
+
+    /** 相对四角转成像素四角。 */
+    public static DocQuad.P[] fromNorm(double[] q, int w, int h) {
+        if (q == null || q.length != 8) return null;
+        DocQuad.P[] p = new DocQuad.P[4];
+        for (int i = 0; i < 4; i++) {
+            p[i] = new DocQuad.P(clamp01(q[2 * i]) * w,
+                    clamp01(q[2 * i + 1]) * h);
+        }
+        return p;
+    }
+
+    private static double clamp01(double v) {
+        return v < 0 ? 0 : (v > 1 ? 1 : v);
     }
 
     /** 返回处理后的新图像，输入不会被修改。 */
@@ -26,8 +73,10 @@ public final class Processor {
 
         if (o.perspective) {
             try {
-                DocQuad.P[] quad = DocQuad.find(out);
-                if (plausible(quad, out.w, out.h)) {
+                boolean manual = o.quadNorm != null && o.quadNorm.length == 8;
+                DocQuad.P[] quad = manual ? fromNorm(o.quadNorm, out.w, out.h)
+                        : DocQuad.find(out);
+                if (manual || plausible(quad, out.w, out.h)) {
                     Img warped = Transforms.perspectiveWarp(out, quad, 8);
                     if (warped.w > 100 && warped.h > 100) out = warped;
                 }
@@ -61,7 +110,7 @@ public final class Processor {
         if (q == null || q.length != 4) return false;
         double area = Math.abs(area(q));
         double ratio = area / (w * (double) h);
-        if (ratio < 0.22 || ratio > 0.995) return false;
+        if (ratio < 0.22 || ratio > 1.005) return false;
         double minEdge = 0.18 * Math.min(w, h);
         for (int i = 0; i < 4; i++) {
             DocQuad.P a = q[i], b = q[(i + 1) % 4];

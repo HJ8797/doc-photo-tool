@@ -21,3 +21,6 @@ selftest_build.log
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 单文件便携版 exe（体积大，只在 Release 提供）
+/文档照片扫描处理工具.exe

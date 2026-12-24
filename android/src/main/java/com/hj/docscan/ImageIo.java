@@ -22,7 +22,7 @@ import java.io.ByteArrayOutputStream;
  *   <li>不再在解码阶段用 {@code setTargetSize} 把原图直接压到输出长边（旧版质量差的主因）；
  *       全分辨率解码，只有超过内存硬上限时才做一次受控的中间缩放；</li>
  *   <li>需要缩小显示/输出时，一律走 {@link Img#resizeLanczosByLongSide} 的高质量 Lanczos3；</li>
- *   <li>JPG 走 {@link JpegEncoder} 的显式 4:4:4 编码，PNG 为无损。</li>
+ *   <li>JPG 走 {@link JpegEncoder} 的 4:2:0 + 动态 Huffman 优化编码，PNG 为无损。</li>
  * </ul>
  */
 public final class ImageIo {
@@ -97,7 +97,7 @@ public final class ImageIo {
     public static final com.hj.docscan.core.QualityFit.Decoder FIT_DECODER = ImageIo::decodeJpeg;
 
     /**
-     * 压缩输出。fmt: 0=JPG(4:4:4)、1=PNG(无损)。
+     * 压缩输出。fmt: 0=JPG(4:2:0 优化)、1=PNG(无损)。
      * quality 仅对 JPG 有效。
      */
     public static byte[] compress(Img im, int fmt, int quality) {

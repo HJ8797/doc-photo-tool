@@ -16,6 +16,10 @@
     <string name="card_rectify">纠偏</string>
     <string name="cb_persp">自动透视矫正（梯形拉直）</string>
     <string name="cb_rotate">自动检测倾斜并旋正</string>
+    <string name="quad_tip">可在默认裁切基础上手动拖动四角纠正</string>
+    <string name="quad_edit">裁切纠正</string>
+    <string name="quad_reset">恢复默认</string>
+    <string name="quad_all">应用到全部</string>
     <string name="lbl_angle">手动角度</string>
     <string name="card_exposure">曝光与画质</string>
     <string name="cb_expo">自动提亮 + 白平衡（推荐）</string>
@@ -33,7 +37,7 @@
     <string name="fmt_pdf">PDF</string>
     <string name="lbl_target">目标体积</string>
     <string name="lbl_ssim">质量下限</string>
-    <string name="fit_hint">保质缩小：优先保留原分辨率，只在编码无法达标时才降长边；\n4:4:4 编码，SSIM 低于下限一律不输出</string>
+    <string name="fit_hint">保质缩小：优先保留原分辨率，只在编码无法达标时才降长边；\n4:2:0 优化编码，SSIM 低于下限一律不输出</string>
     <string name="pdf_hint">PDF：整批按列表顺序合并为一个多页 PDF（A4 纵向居中）；\nJPG / PNG 逐张保存到系统相册；PNG 为无损原图档</string>
     <string name="footer_ready">已处理 0 张</string>
     <string name="btn_export">导出 (0)</string>

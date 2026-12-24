@@ -6,6 +6,7 @@
 """
 import os
 import sys
+import math
 import queue
 import threading
 import tempfile
@@ -14,9 +15,9 @@ import numpy as np
 import cv2
 from PIL import Image, ImageDraw
 
-from PySide6.QtCore import Qt, QTimer, QSize
+from PySide6.QtCore import Qt, QTimer, QSize, QPointF, QRect
 from PySide6.QtGui import (QFont, QFontMetrics, QIcon, QPixmap, QImage,
-                           QPainter, QColor)
+                           QPainter, QColor, QPen, QBrush, QPainterPath)
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QScrollArea, QListWidget, QListWidgetItem,
@@ -27,11 +28,11 @@ from PySide6.QtWidgets import (
 import imageproc as ip
 import pdfout
 
-APP_TITLE = "文档照片扫描处理工具"
+APP_TITLE = "文档照片扫描处理工具 v2.2"
 DEFAULT_OPTS = dict(
     perspective=True, auto_rotate=True, manual_angle=0.0,
     auto_exposure=True, brightness=0, contrast=0, sharpen=0.6,
-    color_mode='color', long_side=2000, quality=82, fmt='jpg',
+    color_mode='color', long_side=2000, quality=75, fmt='jpg',
 )
 
 # ---- 配色（对照界面设计简图：浅底 + 深蓝主色）----
@@ -204,6 +205,116 @@ class FileRow(QWidget):
         lay.addWidget(size_lbl)
 
 
+class QuadCanvas(QLabel):
+    """图片显示区 + 可拖拽的四个裁切角点（相对坐标 0..1）。"""
+
+    HANDLE = 7
+    HIT = 15
+
+    def __init__(self, placeholder):
+        super().__init__(placeholder)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.quad = None
+        self.editable = False
+        self.on_change = None
+        self._drag = -1
+        self._rect = QRect()
+
+    def setPixmap(self, pix):
+        if pix is None or pix.isNull():
+            self._rect = QRect()
+            super().setPixmap(QPixmap())
+            return
+        w = max(self.width() - 4, 60)
+        h = max(self.height() - 4, 60)
+        scaled = pix.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+        super().setPixmap(scaled)
+        ox = (self.width() - scaled.width()) // 2
+        oy = (self.height() - scaled.height()) // 2
+        self._rect = QRect(ox, oy, scaled.width(), scaled.height())
+        self.update()
+
+    def _to_widget(self, u, v):
+        r = self._rect
+        return QPointF(r.left() + u * r.width(), r.top() + v * r.height())
+
+    def _to_norm(self, pos):
+        r = self._rect
+        if r.width() <= 0 or r.height() <= 0:
+            return None
+        return (max(0.0, min(1.0, (pos.x() - r.left()) / r.width())),
+                max(0.0, min(1.0, (pos.y() - r.top()) / r.height())))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.quad or not self.editable or self._rect.width() <= 0:
+            return
+        pts = [self._to_widget(u, v) for u, v in self.quad]
+        inner = QPainterPath()
+        inner.moveTo(pts[0])
+        for pt in pts[1:]:
+            inner.lineTo(pt)
+        inner.closeSubpath()
+        outer = QPainterPath()
+        outer.addRect(self._rect)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillPath(outer.subtracted(inner), QColor(10, 24, 40, 110))
+        col = QColor('#22a06b')
+        p.setPen(QPen(QColor(255, 255, 255), 4))
+        p.drawPath(inner)
+        p.setPen(QPen(col, 2))
+        p.drawPath(inner)
+        for i, pt in enumerate(pts):
+            p.setBrush(QBrush(QColor('#f59e0b') if i == self._drag else col))
+            p.setPen(QPen(QColor(255, 255, 255), 2))
+            p.drawEllipse(pt, self.HANDLE, self.HANDLE)
+        p.end()
+
+    def mousePressEvent(self, event):
+        if self.editable and self.quad and event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position()
+            for i, (u, v) in enumerate(self.quad):
+                pt = self._to_widget(u, v)
+                if math.hypot(pt.x() - pos.x(), pt.y() - pos.y()) <= self.HIT:
+                    self._drag = i
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                    self.grabMouse()
+                    self.update()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        if self._drag >= 0 and self.quad:
+            n = self._to_norm(pos)
+            if n is not None:
+                q = list(self.quad)
+                q[self._drag] = n
+                self.quad = q
+                self.update()
+                if self.on_change:
+                    self.on_change(q)
+            return
+        if self.editable and self.quad:
+            hit = any(math.hypot(self._to_widget(u, v).x() - pos.x(),
+                                 self._to_widget(u, v).y() - pos.y()) <= self.HIT
+                      for u, v in self.quad)
+            self.setCursor(Qt.CursorShape.OpenHandCursor if hit
+                           else Qt.CursorShape.ArrowCursor)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._drag >= 0:
+            self._drag = -1
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.releaseMouse()
+            self.update()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class PreviewPane(QFrame):
     """原图 / 处理后 的大图预览卡片。"""
 
@@ -239,9 +350,8 @@ class PreviewPane(QFrame):
         canvas.setObjectName('paneCanvas')
         cl = QVBoxLayout(canvas)
         cl.setContentsMargins(12, 12, 12, 12)
-        self.img_label = QLabel(placeholder)
+        self.img_label = QuadCanvas(placeholder)
         self.img_label.setObjectName('paneHint')
-        self.img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         cl.addWidget(self.img_label)
         wl.addWidget(canvas)
         lay.addWidget(wrap, 1)
@@ -259,11 +369,12 @@ class PreviewPane(QFrame):
     def _render(self):
         if self._pix is None:
             return
-        w = max(self.img_label.width() - 4, 60)
-        h = max(self.img_label.height() - 4, 60)
-        self.img_label.setPixmap(self._pix.scaled(
-            w, h, Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation))
+        self.img_label.setPixmap(self._pix)
+
+    def set_quad(self, quad, editable):
+        self.img_label.quad = quad
+        self.img_label.editable = editable
+        self.img_label.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -273,6 +384,7 @@ class PreviewPane(QFrame):
         self._pix = None
         self.img_label.setPixmap(QPixmap())
         self.img_label.setText(self._placeholder)
+        self.set_quad(None, False)
         self.tag.setText("—")
 
 
@@ -291,6 +403,9 @@ class MainWindow(QMainWindow):
         self.orig_img = None
         self.proc_img = None
         self.preview_task = 0
+        self.quad_overrides = {}      # 文件路径 -> 相对四角 [(u,v)*4]
+        self.auto_quad = None         # 当前图的自动默认四角
+        self._quad_calc_task = 0
         self.uiq = queue.Queue()
         self.exporting = False
 
@@ -486,6 +601,25 @@ class MainWindow(QMainWindow):
             card, "手动角度", -150, 150, 0,
             lambda x: "%+.1f°" % (x / 10.0), val_width=48)
 
+        qtip = QLabel("在原图拖动绿色四角，可手动纠正裁切范围")
+        qtip.setObjectName('muted')
+        qtip.setWordWrap(True)
+        card.addWidget(qtip)
+        qrow = QHBoxLayout()
+        qrow.setSpacing(6)
+        qrow.setContentsMargins(0, 0, 0, 3)
+        self.btn_quad_reset = QPushButton("恢复默认裁切")
+        self.btn_quad_all = QPushButton("应用到全部")
+        for b in (self.btn_quad_reset, self.btn_quad_all):
+            b.setObjectName('segBtn')
+            b.setFixedHeight(26)
+            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            qrow.addWidget(b)
+        self.btn_quad_reset.clicked.connect(self.reset_quad)
+        self.btn_quad_all.clicked.connect(self.apply_quad_all)
+        card.addLayout(qrow)
+
         # 3. 曝光与画质
         card = self._section(v, "曝光与画质")
         self.cb_expo = self._checkbox(card, "自动提亮 + 白平衡（推荐）",
@@ -569,8 +703,9 @@ class MainWindow(QMainWindow):
 
         panes = QHBoxLayout()
         panes.setSpacing(14)
-        self.orig_pane = PreviewPane("原图", "tagBefore", "拖放照片到这里")
+        self.orig_pane = PreviewPane("原图（可拖四角纠正）", "tagBefore", "拖放照片到这里")
         self.proc_pane = PreviewPane("处理后（实时预览）", "tagAfter", "—")
+        self.orig_pane.img_label.on_change = self.on_quad_changed
         panes.addWidget(self.orig_pane, 1)
         panes.addWidget(self.proc_pane, 1)
         right.addLayout(panes, 1)
@@ -653,6 +788,9 @@ class MainWindow(QMainWindow):
         self.current = None
         self.orig_img = None
         self.proc_img = None
+        self.quad_overrides.clear()
+        self.auto_quad = None
+        self._quad_calc_task += 1
         self.preview_task += 1
         self._refresh_list()
         self.orig_pane.clear()
@@ -688,6 +826,8 @@ class MainWindow(QMainWindow):
             return
         path = self.files[row]
         self.current = path
+        self.auto_quad = None
+        self._apply_quad_overlay()
         self.set_status(f"载入: {os.path.basename(path)}")
 
         def work():
@@ -756,6 +896,54 @@ class MainWindow(QMainWindow):
         self.opts['long_side'] = self.s_long.value()
         self.opts['quality'] = self.s_qual.value()
         self.opts['fmt'] = self._current_fmt()
+        self._apply_quad_overlay()
+
+    # ---------------- 手动裁切四角 ----------------
+    def on_quad_changed(self, quad):
+        if self.current is None:
+            return
+        self.quad_overrides[self.current] = [tuple(p) for p in quad]
+        self.on_param()
+
+    def reset_quad(self):
+        if self.current is None:
+            return
+        self.quad_overrides.pop(self.current, None)
+        self._apply_quad_overlay()
+        self.on_param()
+        self.set_status("已恢复自动裁切范围")
+
+    def apply_quad_all(self):
+        quad = self.quad_overrides.get(self.current) or self.auto_quad
+        if quad is None or not self.files:
+            return
+        for f in self.files:
+            self.quad_overrides[f] = [tuple(p) for p in quad]
+        self._apply_quad_overlay()
+        self.on_param()
+        self.set_status(f"已将当前裁切范围应用到全部 {len(self.files)} 张")
+
+    def _quad_for(self, path, img):
+        """返回该图的像素四角；无手动覆盖时返回 None（沿用自动检测）。"""
+        q = self.quad_overrides.get(path)
+        return ip.quad_to_pixels(q, img.shape[1], img.shape[0]) if q else None
+
+    def _apply_quad_overlay(self):
+        q = self.quad_overrides.get(self.current) or self.auto_quad
+        self.orig_pane.set_quad(q, bool(q) and self.opts.get('perspective', True))
+
+    def _calc_default_quad(self, path, img):
+        self._quad_calc_task += 1
+        task = self._quad_calc_task
+
+        def work():
+            try:
+                q = ip.default_quad(img)
+            except Exception:
+                q = None
+            self.uiq.put(('auto_quad', task, path, q))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def on_param(self, *_args):
         self._sync_opts()
@@ -770,6 +958,10 @@ class MainWindow(QMainWindow):
         task = self.preview_task
         opts = dict(self.opts)
         img = self.orig_img
+        if self.current and opts.get('perspective', True):
+            q = self._quad_for(self.current, img)
+            if q is not None:
+                opts['quad'] = q
 
         def work():
             try:
@@ -796,7 +988,16 @@ class MainWindow(QMainWindow):
                     self.info_lbl.setText(
                         f"原图 {img.shape[1]}×{img.shape[0]} · 约 {kb:.0f} KB")
                     self.save_lbl.setText("")
+                    self.auto_quad = None
+                    self._apply_quad_overlay()
+                    self._calc_default_quad(path, img)
                     self._refresh_preview()
+                elif kind == 'auto_quad':
+                    _, task, path, q = item
+                    if task != self._quad_calc_task or path != self.current:
+                        continue
+                    self.auto_quad = q
+                    self._apply_quad_overlay()
                 elif kind == 'preview':
                     _, task, out, opts = item
                     if task != self.preview_task:
@@ -901,7 +1102,11 @@ class MainWindow(QMainWindow):
                         for i, f in enumerate(files):
                             try:
                                 img = ip.load_image(f)
-                                out = ip.process_image(img, opts)
+                                o = dict(opts)
+                                q = self._quad_for(f, img)
+                                if q is not None and o.get('perspective', True):
+                                    o['quad'] = q
+                                out = ip.process_image(img, o)
                                 writer.add_page(pdfout.render_page(
                                     out, quality=opts['quality']))
                                 ok += 1
@@ -916,7 +1121,11 @@ class MainWindow(QMainWindow):
                     for i, f in enumerate(files):
                         try:
                             img = ip.load_image(f)
-                            out = ip.process_image(img, opts)
+                            o = dict(opts)
+                            q = self._quad_for(f, img)
+                            if q is not None and o.get('perspective', True):
+                                o['quad'] = q
+                            out = ip.process_image(img, o)
                             base = os.path.splitext(os.path.basename(f))[0]
                             path = os.path.join(save_dir, base + '.' + fmt)
                             n = 1

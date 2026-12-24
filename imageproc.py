@@ -15,6 +15,12 @@ try:
 except Exception:
     pass
 
+# MozJPEG 无损优化（可选，缺失时自动降级为纯 Pillow 优化编码）
+try:
+    import mozjpeg_lossless_optimization as _mlo
+except Exception:
+    _mlo = None
+
 IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.heic', '.heif', '.bmp', '.webp', '.tif', '.tiff'}
 
 
@@ -84,9 +90,55 @@ def find_document_quad(img):
         peri = cv2.arcLength(c, True)
         approx = cv2.approxPolyDP(c, 0.02 * peri, True)
         if len(approx) == 4:
-            quad = approx.reshape(4, 2).astype('float32') / scale
+            quad = (approx.reshape(4, 2).astype('float32') - 2) / scale
+            quad[:, 0] = np.clip(quad[:, 0], 0, w - 1)
+            quad[:, 1] = np.clip(quad[:, 1], 0, h - 1)
             return _order_points(quad)
     return None
+
+
+def plausible_quad(quad, w, h):
+    """文档四边形置信度判定，避免误检把正文裁掉或拉出畸变。"""
+    if quad is None or len(quad) != 4:
+        return False
+    q = np.asarray(quad, dtype='float32').reshape(4, 2)
+    area = abs(0.5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1)
+                            - np.roll(q[:, 0], -1) * q[:, 1]))
+    if not (0.22 * w * h <= area <= 1.005 * w * h):
+        return False
+    min_edge = 0.18 * min(w, h)
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        if np.linalg.norm(b - a) < min_edge:
+            return False
+    for i in range(4):
+        p, prev, nxt = q[i], q[(i + 3) % 4], q[(i + 1) % 4]
+        va, vb = p - prev, nxt - p
+        na, nb = np.linalg.norm(va), np.linalg.norm(vb)
+        if na < 1 or nb < 1:
+            return False
+        deg = np.degrees(np.arccos(np.clip(np.dot(va, vb) / (na * nb), -1, 1)))
+        if deg < 40 or deg > 140:
+            return False
+    return True
+
+
+def default_quad(img):
+    """返回默认裁切四角（相对坐标 [0,1]，顺序 左上/右上/右下/左下）。
+
+    自动检测失败或置信度不足时退回整图四角，表示"不裁切"。
+    """
+    h, w = img.shape[:2]
+    q = find_document_quad(img)
+    if q is not None and plausible_quad(q, w, h):
+        return [(max(0.0, min(1.0, float(x) / w)),
+                 max(0.0, min(1.0, float(y) / h))) for x, y in q]
+    return [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+
+
+def quad_to_pixels(quad_norm, w, h):
+    """相对四角转成像素四角（numpy float32 4×2）。"""
+    return np.array([[u * w, v * h] for u, v in quad_norm], dtype='float32')
 
 
 def perspective_warp(img, quad, margin=8):
@@ -247,12 +299,30 @@ def resize_by_long_side(img, long_side):
     return cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
 
 
-def estimate_size_kb(img, quality=82):
-    """估算 JPEG 输出体积（KB）。"""
-    ok, buf = cv2.imencode('.jpg', img, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
-    if not ok:
-        return 0
-    return len(buf.tobytes()) / 1024.0
+def _encode_jpeg_bytes(img, quality):
+    """按优化后的编码参数生成 JPEG 字节（与 save_image 保持一致）。"""
+    import io
+    from PIL import Image
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) if img.ndim == 3 else img
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, format='JPEG', quality=int(quality),
+                              subsampling=2, optimize=True, progressive=True)
+    data = buf.getvalue()
+    if _mlo is not None:
+        try:
+            data = _mlo.optimize(data)
+        except Exception:
+            pass
+    return data
+
+
+def estimate_size_kb(img, quality=75):
+    """估算 JPEG 输出体积（KB），与实际保存编码一致。"""
+    try:
+        return len(_encode_jpeg_bytes(img, quality)) / 1024.0
+    except Exception:
+        ok, buf = cv2.imencode('.jpg', img, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+        return len(buf.tobytes()) / 1024.0 if ok else 0
 
 
 # ---------------- 主处理流程 ----------------
@@ -274,10 +344,12 @@ def process_image(img, opts):
     out = img.copy()
 
     if opts.get('perspective', True):
-        quad = find_document_quad(out)
+        quad = opts.get('quad')
+        if quad is None:
+            quad = find_document_quad(out)
         if quad is not None:
             try:
-                warped = perspective_warp(out, quad)
+                warped = perspective_warp(out, np.asarray(quad, dtype='float32'))
                 if warped.size and warped.shape[0] > 100 and warped.shape[1] > 100:
                     out = warped
             except Exception:
@@ -315,18 +387,21 @@ def process_image(img, opts):
     return out
 
 
-def save_image(img, path, quality=82, fmt='jpg'):
+def save_image(img, path, quality=75, fmt='jpg'):
     """保存图片，支持 jpg/png。
 
     用 PIL 保存：cv2.imwrite 在 Windows+OpenCV5 下对含中文/空格路径会
     静默返回 False（不抛异常），导致“提示成功但文件没写入”。PIL 无此问题。
+
+    JPEG 编码优化：4:2:0 色度采样 + optimize + progressive + MozJPEG 无损优化，
+    在保持文字清晰的前提下显著减小体积，输出仍是标准 JPEG，兼容性不变。
     """
     from PIL import Image
-    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) if img.ndim == 3 else img
-    pil = Image.fromarray(rgb)
     if fmt.lower() == 'png':
-        pil.save(path, format='PNG', compress_level=6)
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) if img.ndim == 3 else img
+        Image.fromarray(rgb).save(path, format='PNG', compress_level=6)
     else:
-        pil.save(path, format='JPEG', quality=int(quality), subsampling=0)
+        with open(path, 'wb') as f:
+            f.write(_encode_jpeg_bytes(img, quality))
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         raise IOError(f"图片写入失败: {path}")

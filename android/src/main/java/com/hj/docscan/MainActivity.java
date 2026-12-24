@@ -8,7 +8,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.pdf.PdfDocument;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -24,14 +24,19 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.hj.docscan.core.Img;
+import com.hj.docscan.core.JpegEncoder;
+import com.hj.docscan.core.PdfWriter;
 import com.hj.docscan.core.Processor;
 import com.hj.docscan.core.QualityFit;
 
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -90,6 +95,10 @@ public class MainActivity extends Activity {
     private Img currentSrc, currentProc;
     private double beforeKb;                 // 原图真实体积（KB）
     private boolean showingAfter = true, exporting = false;
+    private final Map<String, double[]> quadOverrides = new HashMap<>();
+    private double[] currentAutoQuad;
+    private QuadOverlayView quadOverlay;
+    private boolean editingQuad = false;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService previewExec = Executors.newSingleThreadExecutor();
@@ -127,6 +136,7 @@ public class MainActivity extends Activity {
         photoStrip = v(R.id.photo_strip);
         previewPlaceholder = v(R.id.preview_placeholder);
         previewImage = v(R.id.preview_image);
+        quadOverlay = v(R.id.quad_overlay);
         previewTag = v(R.id.preview_tag);
         previewInfo = v(R.id.preview_info);
         saveTag = v(R.id.save_tag);
@@ -188,6 +198,92 @@ public class MainActivity extends Activity {
         v(R.id.btn_capture).setOnClickListener(x -> openCamera());
         btnClear.setOnClickListener(x -> clearAll());
         btnExport.setOnClickListener(x -> startExport());
+        v(R.id.btn_quad_edit).setOnClickListener(x -> startQuadEdit());
+        v(R.id.btn_quad_reset).setOnClickListener(x -> resetQuad());
+        v(R.id.btn_quad_all).setOnClickListener(x -> applyQuadAll());
+        quadOverlay.setListener(new QuadOverlayView.Listener() {
+            @Override public void onQuadChange(double[] q) {
+                if (current >= 0 && current < uris.size())
+                    quadOverrides.put(keyOf(uris.get(current)), q);
+            }
+            @Override public void onQuadCommit(double[] q) {
+                if (current >= 0 && current < uris.size())
+                    quadOverrides.put(keyOf(uris.get(current)), q);
+                editingQuad = false;
+                showingAfter = true;
+                segPreview.select(1);
+                schedulePreview();
+                toast("裁切范围已更新，导出将使用新四角");
+            }
+        });
+    }
+
+    // ---------------- 手动裁切四角 ----------------
+
+    private static String keyOf(Uri u) { return u.toString(); }
+
+    private void startQuadEdit() {
+        if (current < 0 || current >= uris.size() || exporting) return;
+        if (!cbPersp.isChecked()) {
+            toast("请先开启「自动透视矫正」");
+            return;
+        }
+        editingQuad = true;
+        showingAfter = false;
+        segPreview.select(0);
+        updatePreviewView();
+        toast("拖动原图上的绿色四角，松手后自动预览结果");
+    }
+
+    private void resetQuad() {
+        if (current < 0 || current >= uris.size()) return;
+        quadOverrides.remove(keyOf(uris.get(current)));
+        editingQuad = false;
+        quadOverlay.setVisibility(View.GONE);
+        schedulePreview();
+        toast("已恢复自动裁切范围");
+    }
+
+    private void applyQuadAll() {
+        if (current < 0 || current >= uris.size()) return;
+        double[] q = quadOverrides.get(keyOf(uris.get(current)));
+        if (q == null) q = currentAutoQuad;
+        if (q == null) return;
+        for (Uri u : uris) quadOverrides.put(keyOf(u), q.clone());
+        editingQuad = false;
+        quadOverlay.setVisibility(View.GONE);
+        schedulePreview();
+        toast("已将当前裁切范围应用到全部 " + uris.size() + " 张");
+    }
+
+    private void applyQuadOverlay() {
+        if (editingQuad && current >= 0 && current < uris.size()
+                && cbPersp.isChecked() && previewImage.getVisibility() == View.VISIBLE) {
+            double[] q = quadOverrides.get(keyOf(uris.get(current)));
+            if (q == null) q = currentAutoQuad;
+            if (q != null) {
+                quadOverlay.setQuad(q);
+                syncOverlayRect();
+                quadOverlay.setVisibility(View.VISIBLE);
+                return;
+            }
+        }
+        quadOverlay.setVisibility(View.GONE);
+    }
+
+    private void syncOverlayRect() {
+        Drawable d = previewImage.getDrawable();
+        int vw = previewImage.getWidth(), vh = previewImage.getHeight();
+        if (d == null || vw <= 0 || vh <= 0) return;
+        float pad = 8 * getResources().getDisplayMetrics().density;
+        float iw = d.getIntrinsicWidth(), ih = d.getIntrinsicHeight();
+        if (iw <= 0 || ih <= 0) return;
+        float availW = vw - 2 * pad, availH = vh - 2 * pad;
+        float k = Math.min(availW / iw, availH / ih);
+        float w = iw * k, h = ih * k;
+        float left = pad + (availW - w) / 2f;
+        float top = pad + (availH - h) / 2f;
+        quadOverlay.setImageRect(new RectF(left, top, left + w, top + h));
     }
 
     private void updateFormatHints() {
@@ -222,7 +318,7 @@ public class MainActivity extends Activity {
     private double minSsim() { return (90 + seekSsim.getProgress()) / 100.0; }
     private int format() { return segFormat.index; }
 
-    /** 原始体积取不到时，用 4:4:4 高质编码体积作基准。 */
+    /** 原始体积取不到时，用 4:2:0 高质编码体积作基准。 */
     private long targetBytes(long original, double ratio, Img src) {
         long base = original > 0 ? original : ImageIo.compress(src, 0, 95).length;
         return Math.max(20 * 1024L, (long) (base * ratio));
@@ -317,6 +413,8 @@ public class MainActivity extends Activity {
     private void clearAll() {
         uris.clear(); names.clear(); current = -1;
         currentSrc = null; currentProc = null; beforeKb = 0;
+        quadOverrides.clear(); currentAutoQuad = null; editingQuad = false;
+        quadOverlay.setVisibility(View.GONE);
         previewSeq++;
         rebuildStrip();
         updateCounts();
@@ -327,6 +425,8 @@ public class MainActivity extends Activity {
     private void selectItem(int i) {
         if (i < 0 || i >= uris.size() || i == current) return;
         current = i;
+        editingQuad = false;
+        quadOverlay.setVisibility(View.GONE);
         rebuildStrip();
         schedulePreview();
     }
@@ -389,12 +489,16 @@ public class MainActivity extends Activity {
             // 仅显示用降采样；算法链与导出完全一致（Processor.process，无二次缩放）
             Img src = ImageIo.decode(this, u, 1400);
             if (seq != previewSeq) return;
+            double[] auto = Processor.defaultQuadNorm(src);
+            double[] manual = quadOverrides.get(keyOf(u));
+            if (o.perspective && manual != null) o.quadNorm = manual;
             Img proc = Processor.process(src, o);
             long orig = 0;
             try { orig = Long.parseLong(ImageIo.meta(this, u)[1]); } catch (Exception ignored) { }
             final long origBytes = orig;
             ui.post(() -> {
                 if (seq != previewSeq) return;
+                currentAutoQuad = auto;
                 currentSrc = src; currentProc = proc;
                 beforeKb = origBytes / 1024.0;
                 updatePreviewView();
@@ -409,6 +513,7 @@ public class MainActivity extends Activity {
     private void updatePreviewView() {
         if (currentSrc == null || currentProc == null) {
             previewImage.setVisibility(View.GONE);
+            quadOverlay.setVisibility(View.GONE);
             previewPlaceholder.setVisibility(View.VISIBLE);
             previewTag.setText("—");
             previewTag.setBackgroundResource(R.drawable.bg_tag_gray);
@@ -422,7 +527,7 @@ public class MainActivity extends Activity {
         previewImage.setVisibility(View.VISIBLE);
         previewPlaceholder.setVisibility(View.GONE);
         if (showingAfter) {
-            previewTag.setText(format() == 1 ? "PNG 无损" : "4:4:4");
+            previewTag.setText(format() == 1 ? "PNG 无损" : "4:2:0 优化");
             previewTag.setBackgroundResource(R.drawable.bg_tag_green);
             previewTag.setTextColor(getResources().getColor(R.color.green));
         } else {
@@ -430,12 +535,14 @@ public class MainActivity extends Activity {
             previewTag.setBackgroundResource(R.drawable.bg_tag_gray);
             previewTag.setTextColor(getResources().getColor(R.color.tag_gray_fg));
         }
-        previewInfo.setText((showingAfter ? "处理后 " : "原图 ")
+        previewInfo.setText((editingQuad ? "裁切纠正（拖动四角） · " : "")
+                + (showingAfter ? "处理后 " : "原图 ")
                 + im.w + "×" + im.h + " · 长边 " + Math.max(im.w, im.h));
         saveTag.setText(format() == 1
                 ? "无损原图"
                 : String.format(Locale.US, "目标 %d%% · SSIM≥%.2f",
                         Math.round(targetRatio() * 100), minSsim()));
+        previewImage.post(this::applyQuadOverlay);
     }
 
     // ---------------- 导出 ----------------
@@ -477,7 +584,9 @@ public class MainActivity extends Activity {
             ui.post(() -> footerInfo.setText("保质导出 " + (idx + 1) + "/" + list.size()));
             try {
                 Img src = ImageIo.decode(this, list.get(i), 0);   // 全分辨率
-                Img full = Processor.process(src, o);             // 与预览同一条处理链
+                Processor.Options oi = o.copy();
+                if (oi.perspective) oi.quadNorm = quadOverrides.get(keyOf(list.get(i)));
+                Img full = Processor.process(src, oi);            // 与预览同一条处理链
                 byte[] data;
                 if (fmt == 1) {
                     data = ImageIo.compress(full, 1, 100);         // PNG 无损原图档
@@ -539,41 +648,39 @@ public class MainActivity extends Activity {
 
     private void exportPdf(List<Uri> list, List<Long> sizes,
                            Processor.Options o, double ratio, double minS) {
-        PdfDocument pdf = new PdfDocument();
-        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        int pages = 0, met = 0;
+        int met = 0;
         double ssimSum = 0;
         try {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            PdfWriter writer = new PdfWriter(buf);
             for (int i = 0; i < list.size(); i++) {
                 final int idx = i;
                 ui.post(() -> footerInfo.setText("生成 PDF " + (idx + 1) + "/" + list.size()));
                 try {
                     Img src = ImageIo.decode(this, list.get(i), 0);
-                    Img full = Processor.process(src, o);
+                    Processor.Options oi = o.copy();
+                    if (oi.perspective) oi.quadNorm = quadOverrides.get(keyOf(list.get(i)));
+                    Img full = Processor.process(src, oi);
                     long target = targetBytes(sizes.get(i), ratio, src);
                     QualityFit.Result r = QualityFit.solve(full, target, minS,
                             MIN_LONG_SIDE, ImageIo.FIT_DECODER, MAX_FIT_TRIALS);
-                    Img pageImg = r != null ? ImageIo.decodeJpeg(r.data) : full;
-                    if (r != null) { ssimSum += r.ssim; met++; }
-                    Bitmap bm = ImageIo.toBitmap(pageImg);
-                    PdfDocument.PageInfo pi = new PdfDocument.PageInfo.Builder(595, 842, pages + 1).create();
-                    PdfDocument.Page page = pdf.startPage(pi);
-                    page.getCanvas().drawColor(Color.WHITE);
-                    float margin = 24f;
-                    float pw = 595 - 2 * margin, ph = 842 - 2 * margin;
-                    float k = Math.min(pw / bm.getWidth(), ph / bm.getHeight());
-                    float w = bm.getWidth() * k, h = bm.getHeight() * k;
-                    RectF dst = new RectF((595 - w) / 2, (842 - h) / 2,
-                            (595 + w) / 2, (842 + h) / 2);
-                    page.getCanvas().drawBitmap(bm, null, dst, paint);
-                    pdf.finishPage(page);
-                    bm.recycle();
-                    pages++;
+                    byte[] jpeg;
+                    Img pageImg;
+                    if (r != null) {
+                        jpeg = r.data;
+                        pageImg = r.pixels;
+                        ssimSum += r.ssim; met++;
+                    } else {
+                        pageImg = full;
+                        jpeg = JpegEncoder.encode(full, 82);
+                    }
+                    writer.addPage(jpeg, pageImg.w, pageImg.h);
                 } catch (Throwable t) {
                     ui.post(() -> toast("第 " + (idx + 1) + " 张加入 PDF 失败，已跳过"));
                 }
             }
-            if (pages == 0) { ui.post(() -> toast("没有可用于 PDF 的照片")); return; }
+            if (writer.pageCount() == 0) { ui.post(() -> toast("没有可用于 PDF 的照片")); return; }
+            writer.close();
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Downloads.DISPLAY_NAME, "文档照片_" + stamp() + ".pdf");
             cv.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
@@ -583,22 +690,20 @@ public class MainActivity extends Activity {
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
             if (dst == null) { ui.post(() -> toast("无法创建 PDF 文件")); return; }
             try (OutputStream os = getContentResolver().openOutputStream(dst)) {
-                pdf.writeTo(os);
+                buf.writeTo(os);
             }
             ContentValues done = new ContentValues();
             done.put(MediaStore.Downloads.IS_PENDING, 0);
             getContentResolver().update(dst, done, null, null);
-            final int n = pages;
+            final int n = writer.pageCount();
             final double avg = met > 0 ? ssimSum / met : 0;
             ui.post(() -> {
                 fitInfo.setText(String.format(Locale.US,
-                        "PDF 实测：%d 页 · 平均 SSIM %.3f · 4:4:4 保质缩小", n, avg));
+                        "PDF 实测：%d 页 · 平均 SSIM %.3f · 4:2:0 优化编码 · JPEG直嵌", n, avg));
                 toast("已生成 " + n + " 页 PDF，保存到 下载/文档照片扫描处理工具");
             });
         } catch (Throwable t) {
             ui.post(() -> toast("PDF 生成失败"));
-        } finally {
-            pdf.close();
         }
     }
 
