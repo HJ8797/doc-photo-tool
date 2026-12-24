@@ -3,8 +3,7 @@
 桌面版（仓库根目录 `app.py`）的手机/平板移植版。纯 Java + 原生 View，不依赖 Gradle / AndroidX / OpenCV，**APK 约 110 KB**（无原生库、无第三方 UI 框架）。
 
 > 2026-12-15 画质重做：全分辨率解码 + Lanczos3 高质量重采样 + 自研 4:4:4 JPEG 编码器 + 「目标体积 + SSIM 硬约束」保质缩小求解器。
-> 2026-12-24 v1.1.0 编码优化：JpegEncoder 升级为 **4:2:0 + 动态最优 Huffman 表（optimize）**，PDF 改为 **DCTDecode JPEG 流直嵌**（零二次编码），与 Windows v2.1 对齐。详见下方「v1.1.0 编码优化与实测」。
-> 2026-12-24 v1.2.0 手动裁切纠正：在自动检测的默认四角上叠加可拖拽手柄，支持逐张记忆、恢复默认、应用到全部，与 Windows v2.2 同步。
+> 2026-12-24 v1.3.0 统一版本：Windows 与安卓统一为 v1.3.0。本版新增手动裁切纠正（默认四角上叠加可拖拽手柄，逐张记忆、恢复默认、应用到全部），并集成本轮编码优化——JpegEncoder 升级为 **4:2:0 + 动态最优 Huffman 表（optimize）**，PDF 改为 **DCTDecode JPEG 流直嵌**（零二次编码）。详见下方「v1.3.0 编码优化与实测」「v1.3.0 手动裁切纠正」。
 
 ## 已确认的方案
 
@@ -13,7 +12,7 @@
 - 输出：JPG（4:2:0 + 动态 Huffman 优化，保质缩小）/ PNG（无损原图档）逐张保存到系统相册 `Pictures/文档照片扫描处理工具`；PDF 按列表顺序把优化后的 JPEG 流直嵌为多页 A4 纵向 PDF，保存到 `Download/文档照片扫描处理工具`；均通过 MediaStore，无需存储权限。
 - 保质缩小：目标体积（原图 10%~100%）+ SSIM 下限（0.90~0.99）双约束，优先保留原分辨率，只在编码无法达标时才降长边；达不到目标如实报告，不偷偷降质。
 - 裁切纠正：自动透视检测出的文档四角显示在原图上，可拖动任一角手动纠正，重新透视拉直；支持逐张记忆、恢复默认、应用到全部，预览与导出同链。
-- 兼容：minSdk 29（Android 10）、targetSdk 34；包名 `com.hj.docscan`，versionName 1.2.0（versionCode 3）。
+- 兼容：minSdk 29（Android 10）、targetSdk 34；包名 `com.hj.docscan`，versionName 1.3.0（versionCode 4）。
 - 构建：命令行链（aapt2 / javac / d8 / zipalign / apksigner），环境路径在 `build.sh` 顶部配置（JDK 17 + Android SDK build-tools 34）。
 - 界面：对齐桌面版视觉（深蓝渐变标题栏 `#1B3A63→#2C5282`、浅底 `#F1F4F9`、白色圆角卡片、绿色体积提示），竖屏单列布局。
 
@@ -93,19 +92,19 @@ bash build.sh
 ## 已知限制
 
 - 未做任何真机/模拟器运行验证，需安装后按测试清单核对布局、相机回调、MediaStore 写入与 PDF 打开效果。
-- PDF 已改为 DCTDecode JPEG 流直嵌（v1.1.0），不再经系统 `PdfDocument` 二次编码；页面为 A4 纵向、图片按比例居中留 10mm 白边。
+- PDF 已改为 DCTDecode JPEG 流直嵌（v1.3.0），不再经系统 `PdfDocument` 二次编码；页面为 A4 纵向、图片按比例居中留 10mm 白边。
 - TIFF 不支持；HEIC 依赖系统解码（Android 10+）。
 - 超大照片（超过按 `maxMemory` 计算的内存硬上限）会先做一次受控中间缩放再 Lanczos3 重采样；处理可能需数秒。
 - 目标体积设得过低时优先保画质并如实报告「未达标」；无法在 SSIM 底线内缩小的照片会跳过并继续批量任务。
 
-## v1.1.0 编码优化与实测（2026-12-24）
+## v1.3.0 编码优化与实测（2026-12-24）
 
-对照 Windows 桌面版 v2.1，安卓前期版本（v1.0.0）的 4:4:4 Baseline 固定表编码在同等画质下体积偏大。v1.1.0 做了两项改动：
+对照 Windows 桌面版，安卓上一个公开版本 v1.1.0 的 4:4:4 Baseline 固定表编码在同等画质下体积偏大。v1.3.0 在 v1.1.0 基础上做了两项改动：
 
 1. `JpegEncoder`：4:2:0 色度抽样（2×2 平均下采样）+ 两遍编码按符号频数构造动态最优 Huffman 表（限制 ≤16 bit 并留出码空间以避开 JPEG 保留的全 1 码字 0xFFFF）；保留 `encode444` 供画质对照。
 2. `PdfWriter`：替代 `PdfDocument.drawBitmap`，将优化后的 JPEG 字节以 `/Filter /DCTDecode` 直接嵌入 A4 页面，零二次编码，PDF 体积≈各页 JPEG 之和 + 约 2 KB 容器开销。
 
-同样 4 张真实 OA 文档照片（统一走 Windows v2.1 `imageproc.process_image` 长边 2000 的输出作共同编码输入，脚本见 `tools/win21_compare/`）：
+同样 4 张真实 OA 文档照片（统一走 Windows 桌面版 `imageproc.process_image` 长边 2000 的输出作共同编码输入，脚本见 `tools/win21_compare/`）：
 
 | 方案 | 合计体积 | 相对安卓改前 q82 | 平均 SSIM | 平均文字锐度比 |
 |---|---|---|---|---|
@@ -113,12 +112,12 @@ bash build.sh
 | 安卓改前 4:4:4 q75 | 1162.5 KB | -17.9% | 0.9970 | 0.928 |
 | **安卓改后 4:2:0+opt q82** | **1191.3 KB** | **-15.9%** | **0.9978** | **0.942** |
 | **安卓改后 4:2:0+opt q75** | **953.2 KB** | **-32.7%** | **0.9970** | **0.928** |
-| Windows v2.1 q82 | 1121.9 KB | -20.8% | 0.9978 | 0.947 |
-| Windows v2.1 q75 | 895.7 KB | -36.8% | 0.9970 | 0.932 |
+| Windows v1.3.0 q82 | 1121.9 KB | -20.8% | 0.9978 | 0.947 |
+| Windows v1.3.0 q75 | 895.7 KB | -36.8% | 0.9970 | 0.932 |
 
-画质指标（SSIM、Laplacian 文字锐度比）在同质量档下与改前完全一致；与 Windows v2.1 的 6.4% 差距来自 progressive 与 MozJPEG Trellis 量化（需 NDK 编 `.so`，暂列二期）。安卓原有的 `QualityFit` 目标体积 + SSIM 硬约束、Lanczos3 与全分辨率解码管线全部保留。
+画质指标（SSIM、Laplacian 文字锐度比）在同质量档下与改前完全一致；与 Windows v1.3.0 的 6.4% 差距来自 progressive 与 MozJPEG Trellis 量化（需 NDK 编 `.so`，暂列二期）。安卓原有的 `QualityFit` 目标体积 + SSIM 硬约束、Lanczos3 与全分辨率解码管线全部保留。
 
-## v1.2.0 手动裁切纠正（2026-12-24，与 Windows v2.2 同步）
+## v1.3.0 手动裁切纠正（2026-12-24，与 Windows v1.3.0 同步）
 
 - `Processor.Options.quadNorm`：相对坐标四角（8 个 double，左上/右上/右下/左下），`null` 表示沿用自动检测；`Processor.defaultQuadNorm()` 计算默认四角（自动检测失败或置信度不足时退回整图四角）。
 - `QuadOverlayView`：在原图预览上绘制四边形、外部半透明遮罩与 4 个可拖动手柄，拖拽时按相对坐标实时回调，松手后自动切回处理后预览。

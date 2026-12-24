@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 import imageproc as ip
 import pdfout
 
-APP_TITLE = "文档照片扫描处理工具 v2.2"
+APP_TITLE = "文档照片扫描处理工具 v1.3.0"
 DEFAULT_OPTS = dict(
     perspective=True, auto_rotate=True, manual_angle=0.0,
     auto_exposure=True, brightness=0, contrast=0, sharpen=0.6,
