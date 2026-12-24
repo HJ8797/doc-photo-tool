@@ -1,6 +1,6 @@
 # 文档照片扫描处理工具（安卓版）
 
-桌面版 `F:\WorkBuddy\DocPhotoTool` 的手机/平板移植版。纯 Java + 原生 View，不依赖 Gradle / AndroidX / OpenCV，**APK 约 107 KB**（无原生库、无第三方 UI 框架）。
+桌面版（仓库根目录 `app.py`）的手机/平板移植版。纯 Java + 原生 View，不依赖 Gradle / AndroidX / OpenCV，**APK 约 110 KB**（无原生库、无第三方 UI 框架）。
 
 > 2026-12-15 画质重做：全分辨率解码 + Lanczos3 高质量重采样 + 自研 4:4:4 JPEG 编码器 + 「目标体积 + SSIM 硬约束」保质缩小求解器。
 > 2026-12-24 v1.1.0 编码优化：JpegEncoder 升级为 **4:2:0 + 动态最优 Huffman 表（optimize）**，PDF 改为 **DCTDecode JPEG 流直嵌**（零二次编码），与 Windows v2.1 对齐。详见下方「v1.1.0 编码优化与实测」。
@@ -14,7 +14,7 @@
 - 保质缩小：目标体积（原图 10%~100%）+ SSIM 下限（0.90~0.99）双约束，优先保留原分辨率，只在编码无法达标时才降长边；达不到目标如实报告，不偷偷降质。
 - 裁切纠正：自动透视检测出的文档四角显示在原图上，可拖动任一角手动纠正，重新透视拉直；支持逐张记忆、恢复默认、应用到全部，预览与导出同链。
 - 兼容：minSdk 29（Android 10）、targetSdk 34；包名 `com.hj.docscan`，versionName 1.2.0（versionCode 3）。
-- 构建：沿用 `F:\WorkBuddy\PhotoCarousel\build.sh` 的命令行链（aapt2 / javac / d8 / zipalign / apksigner），环境在 `F:\WorkBuddy\android-env`。
+- 构建：命令行链（aapt2 / javac / d8 / zipalign / apksigner），环境路径在 `build.sh` 顶部配置（JDK 17 + Android SDK build-tools 34）。
 - 界面：对齐桌面版视觉（深蓝渐变标题栏 `#1B3A63→#2C5282`、浅底 `#F1F4F9`、白色圆角卡片、绿色体积提示），竖屏单列布局。
 
 ## 进度

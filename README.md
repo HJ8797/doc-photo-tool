@@ -2,6 +2,8 @@
 
 把手机/相机拍的文档照片，一键处理成「体积小、文字清晰、摆正、曝光均匀」的版本，方便存档、打印、发送。全程本地离线处理，照片不上传。
 
+当前版本：**Windows v2.2 / 安卓 v1.2.0**（GitHub Release 标签 `v1.3.0`）。
+
 ## 功能
 
 - **导入**：拖放照片/文件夹到窗口、多选文件、整文件夹导入；支持 JPG / PNG / HEIC / HEIF / WEBP / BMP / TIFF
@@ -15,7 +17,10 @@
 
 ## 直接使用（无需 Python）
 
-到 [Releases 页面](https://github.com/HJ8797/doc-photo-tool/releases/latest) 下载 `DocPhotoScanTool.exe`（单文件，约 76MB），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
+到 [Releases 页面](https://github.com/HJ8797/doc-photo-tool/releases/latest) 下载最新版（当前 `v1.3.0`）：
+
+- **Windows 版**：`DocPhotoScanTool-Windows-v1.3.0.exe`（单文件，约 74 MB，对应桌面 v2.2），双击即可运行，支持 Win10/11 64 位。exe 已内置 Python 运行环境和全部依赖。
+- **安卓版**：`DocPhotoScanTool-Android-v1.3.0.apk`（约 110 KB，对应安卓 v1.2.0），需 Android 10 及以上，允许未知来源安装。
 
 ## 从源码运行
 
@@ -35,7 +40,7 @@ pip install pyinstaller
 python -m PyInstaller build_exe.spec --clean --noconfirm
 ```
 
-产物在 `dist/文档照片扫描处理工具.exe`，图标取自 `app_icon.ico`。`build_exe.spec` 会调用 `bundle_trim.py` 剔除 exe 里用不到的文件（视频编解码、未用的 Qt 模块/翻译/插件、OpenSSL 等），在不影响功能的前提下把体积从约 114 MB 压到约 76 MB。
+产物在 `dist/文档照片扫描处理工具.exe`，图标取自 `app_icon.ico`。`build_exe.spec` 会调用 `bundle_trim.py` 剔除 exe 里用不到的文件（视频编解码、未用的 Qt 模块/翻译/插件、OpenSSL 等），在不影响功能的前提下把体积从约 114 MB 压到约 74 MB。
 
 ## 项目结构
 
@@ -47,10 +52,11 @@ python -m PyInstaller build_exe.spec --clean --noconfirm
 | `build_exe.spec` | PyInstaller 打包配置 |
 | `bundle_trim.py` | 打包裁剪规则（剔除 exe 内无用的二进制与插件） |
 | `app_icon.ico` | 应用图标 |
-| `启动软件.bat` | Windows 源码启动脚本 |
 | `create_shortcut.py` | 生成桌面启动快捷方式（可选） |
-| `使用说明.txt` | 完整用户手册 |
-| `文档照片扫描处理工具.exe` | 打包好的单文件成品 |
+| `使用说明.txt` | 完整用户手册（Windows v2.2） |
+| `android/` | 安卓版源码、构建脚本与说明（v1.2.0） |
+
+> 打包好的 exe / APK 体积较大，不纳入源码仓库，统一在 [Releases](https://github.com/HJ8797/doc-photo-tool/releases) 页面下载；本地打包输出在 `dist/`（已被 `.gitignore` 忽略）。
 
 ## 备注
 
